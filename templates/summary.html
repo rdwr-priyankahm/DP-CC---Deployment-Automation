@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}{{ job.cfg.vm_name }} — ready{% endblock %}
+
+{% block content %}
+<section class="panel wide">
+  <h1>{{ job.cfg.vm_name }} configuration</h1>
+  <p role="status">Email: {{ job.notification_status }}</p>
+  <p class="lede">{{ job.product.label }} on {{ job.cfg.host }}. {{ job.elapsed }} elapsed.</p>
+
+  <dl class="facts">
+    {% if job.cfg.mode_label %}
+    <div><dt>Mode</dt><dd>{{ job.cfg.mode_label }}</dd></div>
+    {% endif %}
+    {% if not job.hardware %}{% for adapter, value in job.product.adapters | zip(job.cfg.adapters) %}
+    <div><dt>{{ adapter.label }}</dt><dd class="mono truncate">{{ value }}</dd></div>
+    {% endfor %}{% endif %}
+    <div><dt>Address</dt><dd class="mono">{{ record.settings.cidr }}</dd></div>
+    <div><dt>Netmask</dt><dd class="mono">{{ record.settings.netmask }}</dd></div>
+    <div><dt>Gateway</dt><dd class="mono">{{ record.settings.gateway }}</dd></div>
+    {% if record.settings.dns1 %}
+    <div><dt>Primary DNS</dt><dd class="mono">{{ record.settings.dns1 }}</dd></div>
+    {% endif %}
+    {% if record.settings.dns2 %}
+    <div><dt>Secondary DNS</dt><dd class="mono">{{ record.settings.dns2 }}</dd></div>
+    {% endif %}
+    {% if record.settings.interface %}
+    <div><dt>Interface</dt><dd class="mono">{{ record.settings.interface }}</dd></div>
+    {% endif %}
+    {% if record.settings.license_key %}
+    <div><dt>License</dt><dd class="mono truncate">{{ record.settings.license_key }}</dd></div>
+    {% endif %}
+    {% if record.settings.vcpu_license %}
+    <div><dt>5-vCPU license</dt><dd class="mono truncate">{{ record.settings.vcpu_license }}</dd></div>
+    {% endif %}
+    {% if record.settings.add_to_cc %}
+    <div><dt>Cyber Controller</dt><dd class="mono">{{ record.settings.cc_ip }}</dd></div>
+    <div><dt>DP name in CC</dt><dd class="mono">{{ record.settings.cc_name }}</dd></div>
+    {% endif %}
+    {% if job.hardware %}
+    <div><dt>Memory</dt><dd class="mono">{{ job.hardware.memory_gb }} GB ({{ job.hardware.vcpu }} vCPU)</dd></div>
+    <div><dt>Disks</dt><dd class="mono">{{ job.hardware.disks_gb | join(' GB, ') }} GB</dd></div>
+    {% for adapter in job.hardware.adapters %}
+    <div><dt>{{ adapter.label }}</dt><dd class="mono truncate">{{ adapter.network }} · {{ adapter.mac or 'MAC pending' }}</dd></div>
+    {% endfor %}
+    {% endif %}
+  </dl>
+
+  {% if job.status == 'provisioned' %}
+  <div class="notice notice-good">
+    <strong>Network setup completed.</strong>
+    {{ job.console_result.detail if job.console_result else '' }}
+    Open <a href="https://{{ record.settings.ip }}" target="_blank" rel="noopener">
+      https://{{ record.settings.ip }}</a> to sign in.
+  </div>
+  {% elif job.status == 'provision_failed' %}
+  <div class="notice notice-bad" role="alert">
+    <strong>Automatic console setup didn't finish.</strong> {{ job.error }}
+    <p><a class="btn btn-small" href="{{ url_for('settings_form', job_id=job.id) }}">Configure existing VM</a></p>
+    <p>Logs and any captured screenshots are in
+      <span class="mono">artifacts/{{ job.cfg.run_id }}/</span>.
+      The manual reference below must be checked against your appliance build.</p>
+  </div>
+  {% elif job.status == 'provisioning' %}
+  <div class="notice notice-wait">
+    Still running — <a href="{{ url_for('job_view', job_id=job.id) }}">watch the live log</a>
+    to see it finish.
+  </div>
+  {% elif job.settings_applied %}
+  <div class="notice notice-good">Settings were pushed to the appliance.</div>
+  {% endif %}
+
+  {% if job.cfg.deployment in ('cyber_controller', 'defensepro') %}
+  <p class="notice notice-warn">Licensing requires separate application and verification.</p>
+  {% endif %}
+
+  {% if job.status == 'provision_failed' or (job.status == 'succeeded' and not job.settings_applied) %}
+  <p class="lede">
+    {% if job.product.console.enabled %}
+    If automation didn't finish, do this on the console (Console &gt; Open browser console):
+    {% else %}
+    Power the VM on, open its console, and run:
+    {% endif %}
+  </p>
+  <div class="console static">
+    {% for cmd in record.commands %}
+    <div class="line line-cmd">{{ cmd }}</div>
+    {% endfor %}
+  </div>
+  <p class="hint">Also saved as
+    <span class="mono">artifacts/{{ job.cfg.run_id }}/appliance_settings.cli</span>.
+    Check them against your build sheet before using — the syntax varies by version.</p>
+  {% endif %}
+
+  <p class="foot">
+    <a class="btn btn-small" href="{{ url_for('index') }}">Start another job</a>
+    <a href="{{ url_for('job_view', job_id=job.id) }}">See the job log</a>
+  </p>
+</section>
+{% endblock %}

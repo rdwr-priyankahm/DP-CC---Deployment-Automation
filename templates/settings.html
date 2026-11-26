@@ -1,0 +1,221 @@
+{% extends "base.html" %}
+{% block title %}Settings for {{ job.cfg.vm_name }}{% endblock %}
+
+{% block content %}
+<div class="split">
+  <section class="panel">
+    <h1>Set up {{ job.cfg.vm_name }}</h1>
+    <p class="lede">{{ job.product.label }} on {{ job.cfg.host }}.</p>
+
+    {% if job.product.console.enabled %}
+    <div class="notice notice-good">
+      <strong>Console configuration</strong>
+    </div>
+    {% if not form.console_profile %}
+    <div class="notice notice-warn" role="status">
+      No verified console profile configured for this appliance build.
+    </div>
+    {% endif %}
+    {% endif %}
+
+    {% if error %}
+    <div class="notice notice-bad" role="alert">
+      <strong>Nothing was saved.</strong> {{ error }}
+    </div>
+    {% endif %}
+
+    {% if job.cfg.deployment == 'defensepro' and job.operation != 'configuration' %}
+    <div class="subform" id="mac-panel">
+      <p class="subform-head">Network adapter 2 MAC (use it to generate the license)</p>
+      {% if mac and mac.mac %}
+      <div class="row">
+        <div class="field">
+          <label for="mac_colon">With separators</label>
+          <input id="mac_colon" class="mono" value="{{ mac.mac }}" readonly>
+          <button class="btn btn-small" type="button" data-copy="mac_colon">Copy</button>
+        </div>
+        <div class="field">
+          <label for="mac_plain">Without separators (as the DP console shows it)</label>
+          <input id="mac_plain" class="mono" value="{{ mac.mac_plain }}" readonly>
+          <button class="btn btn-small" type="button" data-copy="mac_plain">Copy</button>
+        </div>
+      </div>
+      <p class="hint">Read from ESXi after the adapters were set; the network is
+        <span class="mono">{{ mac.network }}</span>. The VM is still powered off.</p>
+      {% else %}
+      <p class="hint" role="status">ESXi has not assigned a MAC to adapter 2 yet
+        (or the hardware step did not report one). Check the job log, or read it in the
+        Host Client under Edit settings, before generating the license.</p>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <form method="post" class="form" autocomplete="off">
+      <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+      {% include 'notification_field.html' %}
+      {% if job.product.console.enabled %}
+      <div class="field">
+        <label for="console_profile">Reviewed console profile path (on this server)</label>
+        <input id="console_profile" name="console_profile" value="{{ form.console_profile or '' }}" required>
+      </div>
+      <div class="field">
+        <label for="esxi_password">ESXi password</label>
+        <input id="esxi_password" name="esxi_password" type="password" required autocomplete="new-password">
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="appliance_username">Appliance user</label>
+          <input id="appliance_username" name="appliance_username" value="{{ form.appliance_username or job.cfg.appliance_username }}" required>
+        </div>
+        <div class="field">
+          <label for="appliance_password">Appliance password</label>
+          <input id="appliance_password" name="appliance_password" type="password" required autocomplete="new-password"
+                 {% if default_password %}value="{{ default_password }}"{% endif %}>
+          {% if default_password %}<p class="hint">Pre-filled with the product default; change it if yours differs.</p>{% endif %}
+        </div>
+      </div>
+      <div class="field check">
+        <label><input name="allow_power_on" type="checkbox" {% if job.cfg.deployment == 'defensepro' %}checked{% endif %}>Power on the VM if stopped</label>
+      </div>
+      <div class="field check">
+        <label><input name="headless" type="checkbox" {% if form.headless %}checked{% endif %}>Hide the browser window</label>
+      </div>
+      {% if job.status != 'provision_failed' %}
+      <details class="more">
+        <summary>Advanced console options</summary>
+        <div class="field">
+          <label for="start_step">Profile starting step override (optional)</label>
+          <input id="start_step" name="start_step" value="">
+        </div>
+      </details>
+      {% endif %}
+      {% endif %}
+      {% if 'license' in fields %}
+      <div class="field">
+        <label for="license">{{ 'DefensePro license key' if 'vcpu_license' in fields else 'License key' }}</label>
+        <textarea id="license" name="license" class="mono" rows="2"
+                  placeholder="paste the key issued for the adapter 2 MAC"
+                  {% if job.operation != 'configuration' %}required{% endif %}>{{ form.license }}</textarea>
+        {% if job.operation == 'configuration' %}<p class="hint">Optional here: only needed if the console is still at the License key prompt.</p>{% endif %}
+      </div>
+      {% endif %}
+      {% if 'vcpu_license' in fields %}
+      <div class="field">
+        <label for="vcpu_license">5-vCPU license key</label>
+        <textarea id="vcpu_license" name="vcpu_license" class="mono" rows="2"
+                  placeholder="paste the 5-vCPU license"
+                  {% if job.operation != 'configuration' %}required{% endif %}>{{ form.vcpu_license }}</textarea>
+        {% if job.operation == 'configuration' %}<p class="hint">Optional here: only needed if the console is at the 5-vCPU license prompt.</p>{% endif %}
+      </div>
+      {% endif %}
+
+      <div class="field">
+        <label for="ip">Management IP</label>
+        <input id="ip" name="ip" class="mono" placeholder="10.68.200.45"
+               value="{{ form.ip }}" required>
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <label for="prefix">Prefix</label>
+          <input id="prefix" name="prefix" class="mono" placeholder="24"
+                 value="{{ form.prefix }}" required>
+          <p class="hint">A length like 24, or a mask like 255.255.255.0.</p>
+        </div>
+        <div class="field">
+          <label for="gateway">Gateway</label>
+          <input id="gateway" name="gateway" class="mono" placeholder="10.68.200.1"
+                 value="{{ form.gateway }}" required>
+        </div>
+      </div>
+
+      {% if 'dns1' in fields or 'dns2' in fields %}
+      <div class="row">
+        {% if 'dns1' in fields %}
+        <div class="field">
+          <label for="dns1">Primary DNS</label>
+          <input id="dns1" name="dns1" class="mono" placeholder="10.68.1.10"
+                 value="{{ form.dns1 }}" required>
+        </div>
+        {% endif %}
+        {% if 'dns2' in fields %}
+        <div class="field">
+          <label for="dns2">Secondary DNS</label>
+          <input id="dns2" name="dns2" class="mono" placeholder="10.68.1.11"
+                 value="{{ form.dns2 }}" required>
+        </div>
+        {% endif %}
+      </div>
+      {% endif %}
+
+      {% if 'interface' in fields %}
+      <div class="field">
+        <label for="interface">Management interface</label>
+        <input id="interface" name="interface" class="mono" placeholder="G1"
+               value="{{ form.interface }}" required>
+        <p class="hint">Almost always G1 — change it only if this build uses a
+          different physical interface.</p>
+      </div>
+      {% endif %}
+
+      {% if 'add_to_cc' in fields %}
+      <div class="field check">
+        <label><input id="add_to_cc" name="add_to_cc" type="checkbox" {% if form.add_to_cc %}checked{% endif %}>Add this DP to a Cyber Controller</label>
+        <p class="hint">Only recorded for now: the CC IP and the DP's name in the CC are saved with the run.</p>
+      </div>
+      <div class="row" id="cc-fields" {% if not form.add_to_cc %}hidden{% endif %}>
+        <div class="field">
+          <label for="cc_ip">Cyber Controller IP</label>
+          <input id="cc_ip" name="cc_ip" class="mono" placeholder="192.168.1.229" value="{{ form.cc_ip }}">
+        </div>
+        <div class="field">
+          <label for="cc_name">DP name in the CC</label>
+          <input id="cc_name" name="cc_name" class="mono" placeholder="DP_Site1" value="{{ form.cc_name }}">
+        </div>
+      </div>
+      {% endif %}
+
+      <button class="btn" type="submit">{{ ('Resume configuration' if job.status == 'provision_failed' else 'Start configuration') if job.product.console.enabled else 'Save settings' }}</button>
+    </form>
+  </section>
+
+  <aside class="rail">
+    <h2>Checked before saving</h2>
+    <ul class="checks">
+      <li>The address is a usable IPv4 host address</li>
+      <li>The gateway sits inside the same subnet</li>
+      <li>The gateway is not the appliance's own address</li>
+      {% if 'dns1' in fields %}<li>DNS addresses are valid IPv4</li>{% endif %}
+      {% if 'vcpu_license' in fields %}<li>Both licenses are one line of typeable characters</li>{% endif %}
+      {% if 'add_to_cc' in fields %}<li>The CC address is valid IPv4 when "Add to CC" is ticked</li>{% endif %}
+    </ul>
+    <p class="rail-note">The saved values and the matching fallback steps are
+      written to <span class="mono">artifacts/{{ job.cfg.run_id }}/</span>.</p>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  for (const button of document.querySelectorAll('[data-copy]')) {
+    button.addEventListener('click', async () => {
+      const input = document.getElementById(button.dataset.copy);
+      try { await navigator.clipboard.writeText(input.value); }
+      catch (error) { input.select(); document.execCommand('copy'); }
+      const label = button.textContent;
+      button.textContent = 'Copied';
+      setTimeout(() => { button.textContent = label; }, 1500);
+    });
+  }
+  const addToCc = document.getElementById('add_to_cc');
+  if (addToCc) {
+    const ccFields = document.getElementById('cc-fields');
+    const sync = () => {
+      ccFields.hidden = !addToCc.checked;
+      for (const input of ccFields.querySelectorAll('input')) input.required = addToCc.checked;
+    };
+    addToCc.addEventListener('change', sync);
+    sync();
+  }
+</script>
+{% endblock %}

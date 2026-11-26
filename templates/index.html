@@ -1,0 +1,332 @@
+{% extends "base.html" %}
+{% block title %}Start a deployment{% endblock %}
+
+{% block content %}
+<div class="split">
+  <section class="panel">
+    <nav class="source-choice" aria-label="Workflow">
+      <a href="{{ url_for('index') }}" aria-current="page">Fresh deployment</a>
+      <a href="{{ url_for('configure_existing') }}">Configure existing VM</a>
+    </nav>
+    <h1>Appliance images</h1>
+
+    {% if error %}
+    <div class="notice notice-bad" role="alert">
+      <strong>Nothing was started.</strong> {{ error }}
+    </div>
+    {% endif %}
+
+    <form method="post" action="{{ url_for('start_deploy') }}" class="form" autocomplete="off">
+      <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+      <div class="field">
+        <label for="host">ESXi host</label>
+        <input id="host" name="host" class="mono" placeholder="10.68.200.130"
+               value="{{ form.host }}" required autofocus>
+        <p class="hint">IP address or hostname of the host client, not vCenter.</p>
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <label for="username">User name</label>
+          <input id="username" name="username" class="mono" value="{{ form.username }}" required>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" required>
+          <p class="hint">Held in memory for this run only.</p>
+        </div>
+      </div>
+
+      <fieldset class="source-choice">
+        <legend>OVA source</legend>
+        <label><input type="radio" name="ova_source" value="local" {% if form.ova_source != 'repository' %}checked{% endif %}> Local path</label>
+        <label><input type="radio" name="ova_source" value="repository" {% if form.ova_source == 'repository' %}checked{% endif %}> Repository</label>
+      </fieldset>
+
+      <fieldset id="local-fields" class="source-fields">
+      {% include 'notification_field.html' %}
+      <div class="field">
+        <label for="deployment">Product</label>
+        <select id="deployment" name="deployment" required>
+          {% for key, p in products.items() %}
+          <option value="{{ key }}" data-prefix="{{ p.vm_prefix }}" data-hint="{{ p.ova_hint }}"
+            {% if form.deployment == key %}selected{% endif %}>{{ p.label }}</option>
+          {% endfor %}
+        </select>
+        <p class="hint" id="product-hint">Looks for a file named like <span class="mono">—</span></p>
+      </div>
+
+      <div class="field" id="mode-field" hidden>
+        <label for="mode">Mode</label>
+        <select id="mode" name="mode">
+          <option value="">Choose one</option>
+        </select>
+        <p class="hint">Decides nothing in the wizard itself — it records which
+          build this VM is, and it is kept with the run.</p>
+      </div>
+
+      <div class="subform" id="adapter-fields" hidden>
+        <p class="subform-head">Network mapping</p>
+        <button class="btn btn-small" id="load-networks" type="button">Load networks</button>
+        <p class="hint" id="network-status" role="status" aria-live="polite">Networks not loaded.</p>
+        <div class="row">
+          <div class="field">
+            <label for="adapter1" id="adapter1-label">Network adapter 1</label>
+            <select id="adapter1" name="adapter1" class="mono" disabled>
+              <option value="">Select a network</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="adapter2" id="adapter2-label">Network adapter 2</label>
+            <select id="adapter2" name="adapter2" class="mono" disabled>
+              <option value="">Select a network</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="adapter3" id="adapter3-label">Network adapter 3</label>
+            <select id="adapter3" name="adapter3" class="mono" disabled>
+              <option value="">Select a network</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="adapter4" id="adapter4-label">Network adapter 4</label>
+            <select id="adapter4" name="adapter4" class="mono" disabled>
+              <option value="">Select a network</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="ova_path">OVA file</label>
+        <input id="ova_path" name="ova_path" class="mono"
+               placeholder="C:\Users\you\Downloads\DefensePro_VA_10.14.0.0.ova"
+               value="{{ form.ova_path }}" required>
+        <p class="hint">Full path on <em>this</em> machine — the browser is launched here.</p>
+      </div>
+
+      <div class="field">
+        <label for="vm_name">VM name</label>
+        <input id="vm_name" name="vm_name" class="mono" placeholder="DP_Temp_deployment"
+               value="{{ form.vm_name }}" required>
+      </div>
+
+      <details class="more">
+        <summary>Run options</summary>
+        <div class="row">
+          <div class="field">
+            <label for="upload_timeout">Upload timeout (seconds)</label>
+            <input id="upload_timeout" name="upload_timeout" class="mono" type="number"
+                   min="60" max="86400" value="{{ form.upload_timeout }}">
+          </div>
+          <div class="field check">
+            <label for="headless">
+              <input id="headless" name="headless" type="checkbox"
+                     {% if form.headless %}checked{% endif %}>
+              Hide the browser window
+            </label>
+            <p class="hint">Uncheck to watch the wizard click through.</p>
+          </div>
+        </div>
+      </details>
+
+      </fieldset>
+
+      <fieldset id="repository-fields" class="source-fields" hidden disabled>
+        <div class="field">
+          <label for="category">Repository category</label>
+          <select id="category" name="category">
+            <option value="dev">Dev</option><option value="release">Release</option><option value="custom_image">Custom_image</option>
+          </select>
+        </div>
+        <div class="repository-toolbar">
+          <button type="button" class="btn btn-small" id="repository-up" aria-label="Parent folder" title="Parent folder" disabled>&uarr;</button>
+          <button type="button" class="btn btn-small" id="repository-refresh" aria-label="Refresh folder" title="Refresh folder">&#8635;</button>
+          <span id="repository-folder" class="mono">/</span>
+        </div>
+        <p id="repository-status" role="status" aria-live="polite"></p>
+        <ul id="repository-entries" class="repository-entries" aria-label="Repository folders and OVA files"></ul>
+        <input type="hidden" id="repository-path" name="repository_path">
+        <p class="mono" id="selected-ova">No OVA selected.</p>
+        <button type="button" class="btn btn-small" id="load-datastores">Load datastores</button>
+        <p id="datastore-status" class="hint" role="status" aria-live="polite">Datastores not loaded.</p>
+        <div class="field">
+          <label for="datastore">Destination datastore</label>
+          <select id="datastore" name="datastore" required disabled><option value="">Select a datastore</option></select>
+        </div>
+        <div class="field">
+          <label for="download-timeout">Download timeout (seconds)</label>
+          <input type="number" id="download-timeout" name="download_timeout" min="60" max="86400" value="7200" required>
+        </div>
+        <p class="hint mono">Destination: ova-images/</p>
+      </fieldset>
+
+      <button class="btn" id="start-deployment" type="submit">Start deployment</button>
+    </form>
+  </section>
+
+  <aside class="rail">
+    <h2>What the script does</h2>
+    <ol class="sequence">
+      <li>Logs in to the host client</li>
+      <li>Opens Create / Register VM</li>
+      <li>Picks Deploy from OVF/OVA</li>
+      <li>Names the VM and attaches the file</li>
+      <li>Accepts the license and steps through the wizard</li>
+      <li>Clicks Finish and watches the upload task</li>
+    </ol>
+    <p class="rail-note">Screenshots and a log land in
+      <span class="mono">artifacts/&lt;run&gt;/</span> whether it works or not.</p>
+
+    {% if recent %}
+    <h2>Recent runs</h2>
+    <ul class="recent">
+      {% for job in recent %}
+      <li>
+        <a href="{{ url_for('job_view', job_id=job.id) }}">
+          <span class="mono">{{ job.cfg.vm_name }}</span>
+          <span class="tag tag-{{ job.status }}">{{ job.status }}</span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script id="catalogue" type="application/json">{{ products | tojson }}</script>
+<script>
+  const CATALOGUE = JSON.parse(document.getElementById('catalogue').textContent);
+  const SELECTED_MODE = {{ (form.mode or '') | tojson }};
+
+  const select = document.getElementById('deployment');
+  const hint = document.getElementById('product-hint');
+  const vmName = document.getElementById('vm_name');
+  const modeField = document.getElementById('mode-field');
+  const modeSelect = document.getElementById('mode');
+  const adapterBlock = document.getElementById('adapter-fields');
+  const loadNetworks = document.getElementById('load-networks');
+  const networkStatus = document.getElementById('network-status');
+  const startDeployment = document.getElementById('start-deployment');
+  const credentials = ['host', 'username', 'password'].map(id => document.getElementById(id));
+  let networkNames = [];
+  let networkRequest = null;
+  let requestVersion = 0;
+  let previousAdapters = {{ [form.adapter1 or '', form.adapter2 or '', form.adapter3 or '', form.adapter4 or ''] | tojson }};
+
+  function syncAdapters() {
+    const adapters = (CATALOGUE[select.value] || {}).adapters || [];
+    adapterBlock.hidden = adapters.length === 0;
+    const repositoryMode = document.querySelector('[name="ova_source"]:checked').value === 'repository';
+    startDeployment.disabled = repositoryMode
+      ? !(document.getElementById('repository-path').value && document.getElementById('datastore').value)
+      : adapters.length > 0 && (networkNames.length === 0 || networkRequest !== null);
+    for (let index = 0; index < 4; index++) {
+      const input = document.getElementById('adapter' + (index + 1));
+      const label = document.getElementById('adapter' + (index + 1) + '-label');
+      const adapter = adapters[index];
+      const value = input.value || previousAdapters[index];
+      input.replaceChildren(new Option('Select a network', ''));
+      for (const name of networkNames) input.add(new Option(name, name));
+      input.value = networkNames.includes(value) ? value : '';
+      input.closest('.field').hidden = !adapter;
+      input.disabled = !adapter || networkNames.length === 0 || networkRequest !== null;
+      input.required = Boolean(adapter);
+      if (adapter) label.textContent = adapter.label;
+    }
+  }
+
+  function invalidateNetworks() {
+    requestVersion++;
+    if (networkRequest) networkRequest.abort();
+    networkRequest = null;
+    networkNames = [];
+    previousAdapters = ['', '', '', ''];
+    loadNetworks.disabled = false;
+    networkStatus.textContent = 'Networks not loaded.';
+    syncAdapters();
+  }
+
+  for (const input of credentials) input.addEventListener('input', invalidateNetworks);
+
+  loadNetworks.addEventListener('click', async () => {
+    for (const input of credentials) {
+      if (!input.reportValidity()) return;
+    }
+    previousAdapters = [1, 2, 3, 4].map((number, index) => document.getElementById('adapter' + number).value || previousAdapters[index]);
+    const version = ++requestVersion;
+    const controller = new AbortController();
+    if (networkRequest) networkRequest.abort();
+    networkRequest = controller;
+    networkNames = [];
+    loadNetworks.disabled = true;
+    networkStatus.textContent = 'Loading networks...';
+    syncAdapters();
+    const timeout = setTimeout(() => controller.abort(), 60000);
+    try {
+      const body = new URLSearchParams();
+      for (const input of credentials) body.set(input.name, input.value);
+      const response = await fetch({{ url_for('host_networks') | tojson }}, {
+        method: 'POST',
+        headers: { 'X-CSRF-Token': {{ session.csrf_token | tojson }} },
+        body,
+        signal: controller.signal,
+      });
+      const isJson = (response.headers.get('content-type') || '').includes('application/json');
+      const data = isJson ? await response.json() : {};
+      if (!response.ok) throw new Error(data.error || 'Network lookup rejected. Reload the page and check your credentials.');
+      if (!Array.isArray(data.networks) || !data.networks.every(name => typeof name === 'string')) {
+        throw new Error('The server returned an invalid network list.');
+      }
+      if (version !== requestVersion) return;
+      networkNames = data.networks;
+      networkStatus.textContent = networkNames.length ? `${networkNames.length} networks available.` : 'No accessible networks found on this host.';
+    } catch (error) {
+      if (version !== requestVersion) return;
+      networkStatus.textContent = error.name === 'AbortError' ? 'Network lookup timed out. Try again.' : error.message;
+    } finally {
+      clearTimeout(timeout);
+      if (version === requestVersion) {
+        networkRequest = null;
+        loadNetworks.disabled = false;
+        syncAdapters();
+      }
+    }
+  });
+
+  function syncProduct() {
+    const key = select.value;
+    const spec = CATALOGUE[key] || {};
+    const opt = select.selectedOptions[0];
+
+    hint.innerHTML = 'Looks for a file named like <span class="mono">' + opt.dataset.hint + '</span>';
+    if (!vmName.value.trim()) vmName.placeholder = opt.dataset.prefix + '_Temp_deployment';
+
+    // Mode: only products that declare one ask for it.
+    const modes = spec.modes || {};
+    const names = Object.keys(modes);
+    modeField.hidden = names.length === 0;
+    modeSelect.disabled = names.length === 0;   // disabled fields are not submitted
+    modeSelect.required = names.length > 0;
+    modeSelect.innerHTML = '<option value="">Choose one</option>';
+    for (const name of names) {
+      const o = document.createElement('option');
+      o.value = name;
+      o.textContent = modes[name];
+      if (name === SELECTED_MODE) o.selected = true;
+      modeSelect.appendChild(o);
+    }
+
+    syncAdapters();
+  }
+
+  select.addEventListener('change', syncProduct);
+  syncProduct();
+</script>
+<script id="repository-config" type="application/json">{{ {'listUrl': url_for('repository_listing'), 'storesUrl': url_for('host_datastores'), 'downloadUrl': url_for('start_download'), 'deployUrl': url_for('start_deploy'), 'csrf': session.csrf_token} | tojson }}</script>
+<script src="{{ url_for('static', filename='repository.js') }}"></script>
+{% endblock %}

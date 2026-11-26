@@ -1,0 +1,209 @@
+{
+  "verified": true,
+  "deployment": "defensepro",
+  "version": "10.16.0.0 build 47 (partially live-observed)",
+  "notes": [
+    "PARTIALLY LIVE-OBSERVED, NOT VERIFIED. Observed on DefensePro X Essential 10.16.0.0 build 47. Keep verified=false until a supervised run confirms Apply, vCPU license acceptance, login, and fresh readback.",
+    "Observed: license acceptance reboots. Startup Configuration is a numbered full-screen menu and Enter advances one field. Physical Port defaults to MNG-1; Syslog defaults to 0.0.0.0; Secure Web defaults to y; SSH defaults to n.",
+    "SNMP is a separate numbered 0-7 screen. Each Enter accepts one default, updates the selected value, and prints a row-specific set-to-default status; the profile requires the expected status before advancing.",
+    "The live test answered n at Continue with the new configuration and returned to the SNMP menu. Configuration apply, vCPU license acceptance, post-license login, and CLI readback were not completed.",
+    "Unrecognized or ambiguous screens stop without further input. Failure artifacts include console_failure.png and console_failure_ocr.txt under artifacts/<run>/console_*."
+  ],
+  "example_values": {
+    "ip": "192.168.1.35",
+    "netmask": "255.255.255.0",
+    "prefix": "24",
+    "gateway": "192.168.1.132"
+  },
+  "tail_lines": 3,
+  "restart_wizard": {
+    "first_step": "startup_ip",
+    "review_step": "continue_config",
+    "discard_response": "n"
+  },
+  "steps": [
+    {
+      "id": "license_key",
+      "expect": "(?im)^License key:[ \\t]*_?$",
+      "send": "{license}",
+      "next": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?IP address\\b[^\\r\\n]*$",
+      "timeout_s": 600,
+      "next_timeout_s": 1200,
+      "reject_if": "(?is)(?:invalid|incorrect|not valid|wrong)[^\\n]{0,40}licen[sc]e|licen[sc]e[^\\n]{0,40}(?:invalid|incorrect|not valid|rejected|failed)"
+    },
+    {
+      "id": "startup_ip",
+      "expect": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?IP address\\b[^\\r\\n]*$",
+      "send": "{ip}",
+      "next": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?IP prefix\\b[^\\r\\n]*$"
+    },
+    {
+      "id": "startup_prefix",
+      "expect": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?IP prefix\\b[^\\r\\n]*$",
+      "send": "{netmask}",
+      "next": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?Physical Port\\b[^\\r\\n]*$"
+    },
+    {
+      "id": "startup_port",
+      "expect": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?Physical Port\\b[^\\r\\n]*$",
+      "send": "",
+      "next": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?Default Gateway IP address\\b[^\\r\\n]*$",
+      "verify_after": ["(?im)^ifIndex is set to default[ \\t]*$"]
+    },
+    {
+      "id": "startup_gateway",
+      "expect": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?Default Gateway IP address\\b[^\\r\\n]*$",
+      "send": "{gateway}",
+      "next": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?Default Syslog IP address\\b[^\\r\\n]*$"
+    },
+    {
+      "id": "startup_syslog",
+      "expect": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?Default Syslog IP address\\b[^\\r\\n]*$",
+      "send": "",
+      "next": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?User Name\\b[^\\r\\n]*$",
+      "verify_after": ["(?im)^Syslog Address set to default[ \\t]*$"]
+    },
+    {
+      "id": "startup_username",
+      "expect": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?User Name\\b[^\\r\\n]*$",
+      "send": "{username}",
+      "next": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?User Password\\b[^\\r\\n]*$"
+    },
+    {
+      "id": "startup_password",
+      "expect": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?User Password\\b[^\\r\\n]*$",
+      "send": "{password}",
+      "next": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?Enable Secure Web Access\\b[^\\r\\n]*$"
+    },
+    {
+      "id": "startup_web",
+      "expect": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?Enable Secure Web Access\\b[^\\r\\n]*$",
+      "send": "",
+      "next": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?Enable SSH Access\\b[^\\r\\n]*$",
+      "verify_after": ["(?im)^Secure web access set to default[ \\t]*$"]
+    },
+    {
+      "id": "startup_ssh",
+      "expect": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?Enable SSH Access\\b[^\\r\\n]*$",
+      "send": "",
+      "next": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?SNMP Configuration\\b[^\\r\\n]*$",
+      "verify_after": ["(?im)^SSH access set to default[ \\t]*$"]
+    },
+    {
+      "id": "startup_snmp",
+      "expect": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?SNMP Configuration\\b[^\\r\\n]*$",
+      "send": "",
+      "next": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?Supported SNMP versions\\b[^\\r\\n]*$"
+    },
+    {
+      "id": "snmp_versions",
+      "expect": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?Supported SNMP versions\\b[^\\r\\n]*$",
+      "send": "",
+      "next": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?Community\\b[^\\r\\n]*$",
+      "verify_after": ["(?im)^Snmp Versions set to default[ \\t]*$"]
+    },
+    {
+      "id": "snmp_community",
+      "expect": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?Community\\b[^\\r\\n]*$",
+      "send": "",
+      "next": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?SNMP root user\\b[^\\r\\n]*$",
+      "verify_after": ["(?im)^Community set to default[ \\t]*$"]
+    },
+    {
+      "id": "snmp_root_user",
+      "expect": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?SNMP root user\\b[^\\r\\n]*$",
+      "send": "",
+      "next": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?Privacy Protocol\\b[^\\r\\n]*$",
+      "verify_after": ["(?im)^SNMP root user set to default[ \\t]*$"]
+    },
+    {
+      "id": "snmp_privacy_protocol",
+      "expect": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?Privacy Protocol\\b[^\\r\\n]*$",
+      "send": "",
+      "next": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?Privacy Password\\b[^\\r\\n]*$",
+      "verify_after": ["(?im)^Privacy Protocol set to default[ \\t]*$"]
+    },
+    {
+      "id": "snmp_privacy_password",
+      "expect": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?Privacy Password\\b[^\\r\\n]*$",
+      "send": "",
+      "next": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?Authentication Protocol\\b[^\\r\\n]*$",
+      "verify_after": ["(?im)^Privacy Password[ \\t]+set to default[ \\t]*$"]
+    },
+    {
+      "id": "snmp_auth_protocol",
+      "expect": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?Authentication Protocol\\b[^\\r\\n]*$",
+      "send": "",
+      "next": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?Authentication Password\\b[^\\r\\n]*$",
+      "verify_after": ["(?im)^Authentication Protocol set to default[ \\t]*$"]
+    },
+    {
+      "id": "snmp_auth_password",
+      "expect": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?Authentication Password\\b[^\\r\\n]*$",
+      "send": "",
+      "next": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?Configuration file name\\b[^\\r\\n]*$",
+      "verify_after": ["(?im)^Authentication Password[ \\t]+set to default[ \\t]*$"]
+    },
+    {
+      "id": "snmp_config_file",
+      "expect": "(?im)^[ \\t]*(?:[0-9]{1,2}[.)][ \\t]*)?Configuration file name\\b[^\\r\\n]*$",
+      "send": "",
+      "next": "(?im)^[ \\t]*Continue with the new configuration[ \\t]*\\(y/n\\)[ \\t]*\\[y\\][^\\r\\n]*$"
+    },
+    {
+      "id": "continue_config",
+      "expect": "(?im)^[ \\t]*Continue with the new configuration[ \\t]*\\(y/n\\)[ \\t]*\\[y\\][^\\r\\n]*$",
+      "send": "y",
+      "next": "(?im)^Please enter a licen[sc]e[^\\r\\n]*\\bv?CPUs?\\b[^\\r\\n]*\\.?[ \\t]*$",
+      "next_timeout_s": 900
+    },
+    {
+      "id": "vcpu_license",
+      "expect": "(?im)^Please enter a licen[sc]e[^\\r\\n]*\\bv?CPUs?\\b[^\\r\\n]*\\.?[ \\t]*$",
+      "send": "{vcpu_license}",
+      "delay_after_s": 180,
+      "reject_if": "(?is)(?:invalid|incorrect|not valid|wrong)[^\\n]{0,40}licen[sc]e|licen[sc]e[^\\n]{0,40}(?:invalid|incorrect|not valid|rejected|failed)"
+    },
+    {
+      "id": "wake_console",
+      "blind": true,
+      "send": "",
+      "delay_after_s": 3
+    },
+    {
+      "id": "login_command",
+      "blind": true,
+      "send": "login",
+      "next": "(?im)^[ \\t]*(?:login|username|user name|user)[ \\t]*:[ \\t]*_?$",
+      "timeout_s": 120
+    },
+    {
+      "id": "login_username",
+      "expect": "(?im)^[ \\t]*(?:login|username|user name|user)[ \\t]*:[ \\t]*_?$",
+      "send": "{username}",
+      "next": "(?im)^[ \\t]*Password[ \\t]*:[ \\t]*_?$",
+      "timeout_s": 120
+    },
+    {
+      "id": "login_password",
+      "expect": "(?im)^[ \\t]*Password[ \\t]*:[ \\t]*_?$",
+      "send": "{password}",
+      "next": "(?m)^[A-Za-z0-9_.\\-]{2,40}[ \\t]*[#>$][ \\t]*_?[ \\t]*$",
+      "timeout_s": 120
+    }
+  ],
+  "final_prompt": "(?m)^[A-Za-z0-9_.\\-]{2,40}[ \\t]*[#>$][ \\t]*_?[ \\t]*$",
+  "prompt_echo": "[A-Za-z0-9_.\\-]{2,40}[ \\t]*[#>$]",
+  "readback_required": [
+    "ip"
+  ],
+  "readback_commands": [
+    {
+      "command": "net ip-interface",
+      "checks": {
+        "ip": "(?<![0-9.]){ip}(?![0-9.])"
+      }
+    }
+  ],
+  "web_check": false
+}

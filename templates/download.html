@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}OVA datastore download{% endblock %}
+{% block content %}
+<section class="panel wide">
+  <div class="job-head">
+    <div><h1>OVA datastore download</h1><p class="mono">{{ job.cfg.vm_name }}</p></div>
+    <div class="job-state"><span class="tag" id="status-tag">{{ snapshot.status }}</span><span id="elapsed">{{ snapshot.elapsed }}</span></div>
+  </div>
+  <p id="transfer-error" class="notice notice-bad" role="alert" hidden></p>
+  <div id="receipt" class="notice notice-good" hidden>
+    <strong>OVA stored and verified. No VM was created.</strong>
+    <dl><dt>Datastore</dt><dd id="receipt-datastore"></dd><dt>Path</dt><dd id="receipt-path" class="mono"></dd>
+      <dt>Bytes</dt><dd id="receipt-size"></dd><dt>Checksum</dt><dd id="receipt-checksum" class="mono"></dd></dl>
+  </div>
+  <div class="console" id="console" aria-live="polite" aria-label="Transfer log">
+    {% for line in snapshot.lines %}<div class="line"><span class="ts">{{ line.t }}</span>{{ line.msg }}</div>{% endfor %}
+  </div>
+  <p id="poll-status" role="status"></p>
+  <p class="foot"><a href="{{ url_for('index') }}">Back to OVA sources</a></p>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+  let after = {{ snapshot.next_index }};
+  function showState(data) {
+    document.getElementById('status-tag').textContent = data.status;
+    document.getElementById('elapsed').textContent = data.elapsed;
+    if (data.error) {
+      document.getElementById('transfer-error').textContent = data.error;
+      document.getElementById('transfer-error').hidden = false;
+    }
+    if (data.receipt) {
+      for (const key of ['datastore', 'path', 'size']) document.getElementById('receipt-' + key).textContent = data.receipt[key];
+      document.getElementById('receipt-checksum').textContent = data.receipt.algorithm + ': ' + data.receipt.checksum;
+      document.getElementById('receipt').hidden = false;
+    }
+    return ['stored', 'download_failed'].includes(data.status);
+  }
+  async function poll() {
+    try {
+      const response = await fetch({{ url_for('job_api', job_id=job.id) | tojson }} + '?after=' + after);
+      if (!response.ok) throw new Error('Transfer status unavailable');
+      const data = await response.json();
+      const output = document.getElementById('console');
+      for (const line of data.lines) {
+        const entry = document.createElement('div');
+        entry.className = 'line';
+        entry.textContent = line.t + ' ' + line.msg;
+        output.appendChild(entry);
+      }
+      after = data.next_index;
+      document.getElementById('poll-status').textContent = '';
+      if (showState(data)) return;
+    } catch (error) {
+      document.getElementById('poll-status').textContent = 'Connection interrupted. Retrying transfer status...';
+    }
+    setTimeout(poll, 2000);
+  }
+  if (!showState({{ snapshot | tojson }})) poll();
+</script>
+{% endblock %}

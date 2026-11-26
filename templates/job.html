@@ -1,0 +1,191 @@
+{% extends "base.html" %}
+{% block title %}{{ job.cfg.vm_name }} - {{ job.operation }}{% endblock %}
+
+{% block content %}
+<section class="panel wide">
+  <div class="job-head">
+    <div>
+      <h1>{{ job.cfg.vm_name }}</h1>
+      <p class="lede">
+        {{ job.product.label }}{% if job.cfg.mode_label %} — {{ job.cfg.mode_label }}{% endif %}
+        &rarr; {{ job.cfg.host }}{% if job.operation == 'deployment' %} · <span class="mono">{{ job.cfg.ova_path.name }}</span>{% endif %}
+        {% for adapter, value in job.product.adapters | zip(job.cfg.adapters) %}
+        <br>{{ adapter.label }}: <span class="mono">{{ value }}</span>
+        {% endfor %}
+      </p>
+    </div>
+    <div class="job-state">
+      <span class="tag tag-{{ job.status }}" id="status-tag">{{ job.status }}</span>
+      <span class="elapsed mono" id="elapsed">{{ job.elapsed }}</span>
+    </div>
+  </div>
+
+  <div class="notice notice-warn" id="confirm-box" hidden role="alert">
+    <strong>Host resources are running high.</strong>
+    <ul id="warning-list"></ul>
+    <p>Deploy anyway?</p>
+    <button class="btn btn-small" id="proceed-btn" type="button">Deploy anyway</button>
+    <button class="btn btn-small btn-outline" id="cancel-btn" type="button">Cancel</button>
+  </div>
+
+  <div class="notice" id="cancelled-box" hidden>
+    <strong>Deployment cancelled.</strong> <span id="cancelled-text"></span>
+  </div>
+
+  <div class="notice notice-bad" id="error-box" hidden role="alert">
+    <strong>Something stopped.</strong> <span id="error-text"></span>
+    <p>Logs and any captured screenshots are in
+      <span class="mono">artifacts/{{ job.cfg.run_id }}/</span>.
+      <a id="error-summary-link" href="{{ url_for('summary', job_id=job.id) }}">View saved settings
+      and the manual fallback steps</a>.</p>
+    {% if job.cfg.deployment in ('cyber_controller', 'defensepro') %}
+    <a class="btn btn-small" id="configure-link" href="{{ url_for('configure_existing', source=job.id) }}">Configure existing VM</a>
+    {% endif %}
+  </div>
+
+  <div class="notice notice-good" id="done-box" hidden>
+    <strong>The VM is deployed.</strong> Next it needs a license and a management address.
+    <a class="btn btn-small" href="{{ url_for('settings_form', job_id=job.id) }}">Enter settings</a>
+  </div>
+
+  <div class="notice notice-wait" id="provisioning-box" hidden>
+    <strong>Console configuration in progress.</strong>
+  </div>
+
+  <div class="console" id="console" aria-live="polite" aria-label="Deployment log">
+    {% for line in snapshot.lines %}
+    <div class="line line-{{ line.level }}"><span class="ts">{{ line.t }}</span>{{ line.msg }}</div>
+    {% endfor %}
+  </div>
+
+  <p class="foot">
+    <span id="notification-status" role="status">Email: {{ job.notification_status }}</span>
+    <a href="{{ url_for('index') }}">Start another job</a>
+  </p>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const consoleEl = document.getElementById('console');
+  const statusTag = document.getElementById('status-tag');
+  const elapsedEl = document.getElementById('elapsed');
+  const errorBox = document.getElementById('error-box');
+  const errorText = document.getElementById('error-text');
+  const doneBox = document.getElementById('done-box');
+  const provisioningBox = document.getElementById('provisioning-box');
+  const confirmBox = document.getElementById('confirm-box');
+  const warningList = document.getElementById('warning-list');
+  const proceedBtn = document.getElementById('proceed-btn');
+  const cancelBtn = document.getElementById('cancel-btn');
+  const cancelledBox = document.getElementById('cancelled-box');
+  const cancelledText = document.getElementById('cancelled-text');
+
+  let after = {{ snapshot.next_index }};
+  let stop = false;
+  let confirmUrl = null;
+  let awaitingShown = false;
+
+  function atBottom() {
+    return consoleEl.scrollTop + consoleEl.clientHeight >= consoleEl.scrollHeight - 40;
+  }
+
+  function render(lines) {
+    if (!lines.length) return;
+    const pinned = atBottom();
+    const frag = document.createDocumentFragment();
+    for (const l of lines) {
+      const div = document.createElement('div');
+      div.className = 'line line-' + l.level;
+      const ts = document.createElement('span');
+      ts.className = 'ts';
+      ts.textContent = l.t;
+      div.appendChild(ts);
+      div.appendChild(document.createTextNode(l.msg));
+      frag.appendChild(div);
+    }
+    consoleEl.appendChild(frag);
+    if (pinned) consoleEl.scrollTop = consoleEl.scrollHeight;
+  }
+
+  async function answer(action) {
+    proceedBtn.disabled = true;
+    cancelBtn.disabled = true;
+    try {
+      const response = await fetch(confirmUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded',
+                   'X-CSRF-Token': {{ session.csrf_token | tojson }} },
+        body: 'action=' + action,
+      });
+      if (!response.ok) throw new Error('Confirmation rejected');
+    } catch (err) {
+      proceedBtn.disabled = false;
+      cancelBtn.disabled = false;
+      return;
+    }
+    confirmBox.hidden = true;
+  }
+  proceedBtn.addEventListener('click', () => answer('proceed'));
+  cancelBtn.addEventListener('click', () => answer('cancel'));
+
+  async function poll() {
+    if (stop) return;
+    try {
+      const res = await fetch('{{ url_for("job_api", job_id=job.id) }}?after=' + after);
+      const data = await res.json();
+      after = data.next_index;
+      render(data.lines);
+      confirmUrl = data.confirm_url;
+
+      statusTag.textContent = data.status;
+      statusTag.className = 'tag tag-' + data.status;
+      elapsedEl.textContent = data.elapsed;
+      document.getElementById('notification-status').textContent = 'Email: ' + data.notification_status;
+
+      if (data.status === 'failed' || data.status === 'provision_failed') {
+        const configureLink = document.getElementById('configure-link');
+        if (configureLink && data.status === 'provision_failed') configureLink.href = data.settings_url;
+        document.getElementById('error-summary-link').hidden = data.status === 'failed';
+        errorText.textContent = data.error || 'See the log above.';
+        errorBox.hidden = false;
+        provisioningBox.hidden = true;
+        stop = true;
+      } else if (data.status === 'succeeded') {
+        doneBox.hidden = false;
+        stop = true;
+        setTimeout(() => { window.location = data.settings_url; }, 1500);
+      } else if (data.status === 'provisioning') {
+        provisioningBox.hidden = false;
+      } else if (data.status === 'provisioned') {
+        provisioningBox.hidden = true;
+        stop = data.notification_status !== 'sending';
+        if (stop) setTimeout(() => { window.location = data.summary_url; }, 1200);
+      } else if (data.status === 'awaiting_confirmation') {
+        if (!awaitingShown) {
+          warningList.innerHTML = '';
+          for (const w of data.resource_warnings) {
+            const li = document.createElement('li');
+            li.textContent = w;
+            warningList.appendChild(li);
+          }
+          confirmBox.hidden = false;
+          awaitingShown = true;
+        }
+      } else if (data.status === 'cancelled') {
+        cancelledText.textContent = data.error || 'Stopped before anything was deployed.';
+        cancelledBox.hidden = false;
+        confirmBox.hidden = true;
+        stop = true;
+      }
+    } catch (err) {
+      /* host busy uploading; try again next tick */
+    }
+    if (document.getElementById('notification-status').textContent === 'Email: sending') stop = false;
+    if (!stop) setTimeout(poll, 2000);
+  }
+
+  consoleEl.scrollTop = consoleEl.scrollHeight;
+  poll();
+</script>
+{% endblock %}

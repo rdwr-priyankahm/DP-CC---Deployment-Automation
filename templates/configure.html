@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Configure existing VM{% endblock %}
+{% block content %}
+<section class="panel wide">
+  <nav class="source-choice" aria-label="Workflow">
+    <a href="{{ url_for('index') }}">Fresh deployment</a>
+    <a href="{{ url_for('configure_existing') }}" aria-current="page">Configure existing VM</a>
+  </nav>
+  <h1>Configure existing VM</h1>
+  {% if error %}<div class="notice notice-bad" role="alert">{{ error }}</div>{% endif %}
+  <form method="post" class="form" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+    {% include 'notification_field.html' %}
+    <div class="row">
+      <div class="field">
+        <label for="host">ESXi host</label>
+        <input id="host" name="host" value="{{ form.host }}" required>
+      </div>
+      <div class="field">
+        <label for="username">ESXi user</label>
+        <input id="username" name="username" value="{{ form.username }}" required>
+      </div>
+    </div>
+    <div class="field">
+      <label for="deployment">Product</label>
+      <select id="deployment" name="deployment" required>
+        <option value="cyber_controller" {% if form.deployment == 'cyber_controller' %}selected{% endif %}>Cyber Controller</option>
+        <option value="defensepro" {% if form.deployment == 'defensepro' %}selected{% endif %}>DefensePro</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="vm_name">Exact existing VM name</label>
+      <input id="vm_name" name="vm_name" value="{{ form.vm_name }}" required>
+    </div>
+    <div class="field check">
+      <label><input name="confirm_existing" type="checkbox" required>I confirmed the VM exists and inspected its current console state</label>
+    </div>
+    <button class="btn" type="submit">Continue to configuration</button>
+  </form>
+</section>
+{% endblock %}

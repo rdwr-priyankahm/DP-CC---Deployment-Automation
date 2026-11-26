@@ -1,0 +1,149 @@
+{
+  "verified": true,
+  "deployment": "cyber_controller",
+  "version": "10.15.0-0 (build 21)",
+  "notes": [
+    "Observed CC 10.15.0-0 build 21 sequence. User-enabled verified flag retained. Manual live interaction and readback observed; full unattended first-boot execution still requires validation on a fresh appliance.",
+    "Applies settings with y exactly once per explicit attempt. Retains root password and root SSH access, and declines NTP as approved for this lab.",
+    "Login as radware. For an already configured appliance at its CLI prompt, explicitly select verify_network to read back without reapplying settings.",
+    "Automatic resume detects any uniquely recognized profile prompt, including password and post-save questions, and completes only remaining steps. At Apply verify every review value before y; at the CLI perform readback only. Never discard settings or reopen the wizard. Within an attempt recovery cannot repeat an earlier response. Unknown or ambiguous prompts stop without input. Live save acknowledgements were observed; full unattended completion and readback remain unverified.",
+    "example_values are documentation only. Enter these dummy values in the settings form or CLI; the runner substitutes those submitted values into send and readback.",
+    "Final verification runs net ip get once and requires the submitted management IP in its fresh output, followed by the CLI prompt. Netmask, gateway and DNS are verified only on the pre-save review and the save acknowledgements, not on the CLI readback (the CLI table is wider than the console and OCR damages it). No reboot persistence or network reachability is claimed."
+  ],
+  "example_values": {
+    "ip": "192.168.1.225",
+    "netmask": "255.255.255.0",
+    "prefix": "24",
+    "gateway": "192.168.1.132",
+    "dns1": "10.220.20.7",
+    "dns2": "10.220.20.8",
+    "interface": "G1",
+    "docker_subnet": "172.17.0.0/255.255.0.0"
+  },
+  "tail_lines": 3,
+  "restart_wizard": {
+    "first_step": "management_ip",
+    "review_step": "apply_settings",
+    "discard_response": "n"
+  },
+  "steps": [
+    {
+      "id": "username",
+      "expect": "(?im)^cyber-controller-server login:[ \\t]*$",
+      "refresh_login_if": "(?ims)^cyber-controller-server login:[ \\t]*\\[[ \\t]*[0-9.]+\\][ \\t]+cloud-init[ \\t]*\\[\\d+\\]:[^\\r\\n]*\\r?\\n.*?Cloud-init v\\.[^\\r\\n]* finished at.*?Datasource DataSourceNone\\.[ \\t]+Up [0-9.]+ seconds[ \\t]*(?:\\r?\\n[ \\t_]*)*\\Z",
+      "send": "{username}",
+      "next": "(?im)^Password:[ \\t]*$",
+      "timeout_s": 300
+    },
+    {
+      "id": "password",
+      "expect": "(?im)^Password:[ \\t]*$",
+      "send": "{password}",
+      "next": "(?im)^IP Address(?: \\(detected [0-9.]+\\), press ENTER to use it)?:[ \\t]*$",
+      "timeout_s": 300
+    },
+    {
+      "id": "management_ip",
+      "expect": "(?im)^IP Address(?: \\(detected [0-9.]+\\), press ENTER to use it)?:[ \\t]*$",
+      "send": "{ip}",
+      "next": "(?im)^Netmask/Pref[ \\t]*ix:[ \\t]*$",
+      "timeout_s": 120
+    },
+    {
+      "id": "netmask",
+      "expect": "(?im)^Netmask/Pref[ \\t]*ix:[ \\t]*$",
+      "send": "{netmask}",
+      "next": "(?im)^Gateway:[ \\t]*$",
+      "timeout_s": 120
+    },
+    {
+      "id": "gateway",
+      "expect": "(?im)^Gateway:[ \\t]*$",
+      "send": "{gateway}",
+      "next": "(?im)^Primary DNS Server:[ \\t]*$",
+      "timeout_s": 120
+    },
+    {
+      "id": "primary_dns",
+      "expect": "(?im)^Primary DNS Server:[ \\t]*$",
+      "send": "{dns1}",
+      "next": "(?im)^Secondary DNS Server:[ \\t]*$",
+      "timeout_s": 120
+    },
+    {
+      "id": "secondary_dns",
+      "expect": "(?im)^Secondary DNS Server:[ \\t]*$",
+      "send": "{dns2}",
+      "next": "(?im)^Physical Management Interface[ \\t]+\\[G1 G2(?: G3)?\\][ \\t]+\\(Active links on:[^\\r\\n]*\\):[ \\t]*$",
+      "timeout_s": 120
+    },
+    {
+      "id": "management_interface",
+      "expect": "(?im)^Physical Management Interface[ \\t]+\\[G1 G2(?: G3)?\\][ \\t]+\\(Active links on:[^\\r\\n]*\\):[ \\t]*$",
+      "send": "{interface}",
+      "next": "(?im)^Docker Subnet[ \\t]+\\(default is 172\\.17\\.0\\.0, ENTER to use it\\):[ \\t]*$",
+      "timeout_s": 120
+    },
+    {
+      "id": "docker_subnet_default",
+      "expect": "(?im)^Docker Subnet[ \\t]+\\(default is 172\\.17\\.0\\.0, ENTER to use it\\):[ \\t]*$",
+      "send": "",
+      "next": "(?im)^Apply these settings\\?[ \\t]+\\[y/N\\][ \\t]*$",
+      "timeout_s": 120
+    },
+    {
+      "id": "apply_settings",
+      "expect": "(?im)^Apply these settings\\?[ \\t]+\\[y/N\\][ \\t]*$",
+      "verify_before": {
+        "ip": "(?im)^IP Address[ \\t]+{ip}[ \\t]*$",
+        "netmask": "(?im)^Netmask/Pref[ \\t]*ix[ \\t]+{netmask}[ \\t]*$",
+        "gateway": "(?im)^Gateway[ \\t]+{gateway}[ \\t]*$",
+        "dns1": "(?im)^Primary DNS Server[ \\t]+{dns1}[ \\t]*$",
+        "dns2": "(?im)^Secondary DNS Server[ \\t]+{dns2}[ \\t]*$",
+        "interface": "(?im)^Management Interface[ \\t]+{interface}[ \\t]*$"
+      },
+      "send": "y",
+      "next": "(?im)^Do[ \\t]+you want to change the root user password\\?[ \\t]+\\[y/N\\]:[ \\t]*$",
+      "verify_after": [
+        "(?im)^IP[ .:\\t]+\\[?ok\\]?[ \\t]*$",
+        "(?im)^Routes[ .:\\t]+\\[?ok\\]?[ \\t]*$",
+        "(?im)^Primary DNS[ .:\\t]+\\[?ok\\]?[ \\t]*$",
+        "(?im)^Secondary DNS[ .:\\t]+\\[?ok\\]?[ \\t]*$",
+        "(?im)^Management[ .:\\t]+\\[?ok\\]?[ \\t]*$",
+        "(?im)^Docker subnet[ .:\\t]+\\[?ok\\]?[ \\t]*$"
+      ],
+      "timeout_s": 300
+    },
+    {
+      "id": "keep_root_password",
+      "expect": "(?im)^Do[ \\t]+you want to change the root user password\\?[ \\t]+\\[y/N\\]:[ \\t]*$",
+      "send": "n",
+      "next": "(?im)^Do you want to disable ssh login for root user account \\(recommended\\)\\?[ \\t]+\\[Y/n\\]:?[ \\t]*$",
+      "timeout_s": 120
+    },
+    {
+      "id": "keep_root_ssh",
+      "expect": "(?im)^Do you want to disable ssh login for root user account \\(recommended\\)\\?[ \\t]+\\[Y/n\\]:?[ \\t]*$",
+      "send": "n",
+      "next": "(?im)^Enable and configure the NTP service\\?[ \\t]+\\(Y/n\\)[ \\t]*$",
+      "timeout_s": 120
+    },
+    {
+      "id": "decline_ntp",
+      "expect": "(?im)^Enable and configure the NTP service\\?[ \\t]+\\(Y/n\\)[ \\t]*$",
+      "send": "n",
+      "next": "(?m)^[\\[(]{1,2}[ \\t]*CYBER-CONTROLLER[ \\t]*[\\])][ \\t]*[$S5]?[ \\t]*$",
+      "timeout_s": 900
+    }
+  ],
+  "final_prompt": "(?m)^[\\[(]{1,2}[ \\t]*CYBER-CONTROLLER[ \\t]*[\\])][ \\t]*[$S5]?[ \\t]*$",
+  "readback_commands": [
+    {
+      "command": "net ip get",
+      "checks": {
+        "ip": "(?<![0-9.]){ip}(?![0-9.])"
+      }
+    }
+  ],
+  "web_check": false
+}
